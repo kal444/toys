@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>toys</title>
+<meta name="description" content="Small single-page tools and toys.">
+<style>
+  :root { color-scheme: light dark; --fg:#1a1a1a; --muted:#6b6b6b; --bg:#fafaf8; --card:#fff; --line:#e6e6e2; --accent:#3a6df0; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#ececec; --muted:#9a9a9a; --bg:#121212; --card:#1b1b1b; --line:#2a2a2a; --accent:#7ea0ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 20px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  input { width:100%; padding:10px 12px; font:inherit; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); margin-bottom:16px; }
+  ul { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+  a.item { display:block; padding:14px 16px; background:var(--card); border:1px solid var(--line); border-radius:10px; color:inherit; text-decoration:none; }
+  a.item:hover { border-color: var(--accent); }
+  .name { font-weight:600; }
+  .file { color:var(--muted); font:13px ui-monospace, monospace; margin-left:8px; }
+  .desc { color:var(--muted); font-size:14px; margin-top:2px; }
+  .empty { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>toys</h1>
+  <p class="sub">Small single-page tools and toys.</p>
+  <input id="q" type="search" placeholder="Filter…" autofocus>
+  <ul id="list"><li class="empty">Loading…</li></ul>
+</main>
+<script>
+// Every *.html file in the repo root (except this one) is listed automatically.
+// The list comes from the GitHub API; each page's <title> and
+// <meta name="description"> supply its name and blurb.
+const REPO = "kal444/toys";
+
+const list = document.getElementById("list");
+const q = document.getElementById("q");
+let items = [];
+
+function render() {
+  const term = q.value.trim().toLowerCase();
+  const shown = items.filter(i => (i.title + i.file + i.desc).toLowerCase().includes(term));
+  list.replaceChildren(...(shown.length ? shown.map(i => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.className = "item"; a.href = i.file;
+    a.innerHTML = '<span class="name"></span><span class="file"></span><div class="desc"></div>';
+    a.querySelector(".name").textContent = i.title;
+    a.querySelector(".file").textContent = i.file;
+    a.querySelector(".desc").textContent = i.desc;
+    li.append(a); return li;
+  }) : [Object.assign(document.createElement("li"), { className: "empty", textContent: items.length ? "No matches." : "Nothing here yet." })]));
+}
+
+async function meta(file) {
+  try {
+    const doc = new DOMParser().parseFromString(await (await fetch(file)).text(), "text/html");
+    return { title: doc.title || file.replace(/\.html$/, ""), desc: doc.querySelector('meta[name="description"]')?.content || "" };
+  } catch { return { title: file.replace(/\.html$/, ""), desc: "" }; }
+}
+
+(async () => {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/`);
+    if (!res.ok) throw new Error(res.status);
+    const files = (await res.json())
+      .filter(f => f.type === "file" && f.name.endsWith(".html") && f.name !== "index.html" && f.name !== "404.html")
+      .map(f => f.name).sort();
+    items = await Promise.all(files.map(async file => ({ file, ...(await meta(file)) })));
+    items.sort((a, b) => a.title.localeCompare(b.title));
+    render();
+  } catch (e) {
+    list.innerHTML = '<li class="empty">Could not load the list from GitHub.</li>';
+  }
+})();
+q.addEventListener("input", render);
+</script>
+</body>
+</html>
