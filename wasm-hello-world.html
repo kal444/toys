@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WASM Hello World</title>
+<meta name="description" content="A 96-byte hand-assembled WebAssembly module, embedded in the page, that says hello.">
+<style>
+  :root { color-scheme: light dark; --fg:#1a1a1a; --muted:#6b6b6b; --bg:#fafaf8; --card:#fff; --line:#e6e6e2; --accent:#654ff0; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#ececec; --muted:#9a9a9a; --bg:#121212; --card:#1b1b1b; --line:#2a2a2a; --accent:#9d8cff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 20px; }
+  a.back { color: var(--muted); text-decoration: none; font-size: 14px; }
+  h1 { font-size: 28px; margin: 8px 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  #out { font: 600 40px/1.2 ui-monospace, monospace; color: var(--accent); min-height: 48px; margin: 0 0 16px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 40px 0 8px; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 13px/1.6 ui-monospace, monospace; margin: 0; }
+  .hex span { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">← toys</a>
+  <h1>WASM Hello World</h1>
+  <p class="sub">The text below comes from a 96-byte WebAssembly module embedded in this page.</p>
+
+  <p id="out" aria-live="polite"></p>
+  <button id="run">Call hello() again</button>
+
+  <h2>Source (WAT)</h2>
+<pre>(module
+  ;; JS gives us a print(ptr, len) function
+  (import "env" "print" (func $print (param i32 i32)))
+  ;; one 64 KiB page of memory, shared with JS
+  (memory (export "memory") 1)
+  ;; the string lives at address 0
+  (data (i32.const 0) "Hello, World!")
+  (func (export "hello")
+    (call $print (i32.const 0) (i32.const 13))))</pre>
+
+  <h2>Binary (96 bytes)</h2>
+  <pre class="hex" id="hex"></pre>
+</main>
+<script>
+// The module above, assembled by hand and base64-encoded.
+const WASM = "AGFzbQEAAAABCQJgAn9/AGAAAAINAQNlbnYFcHJpbnQAAAMCAQEFAwEAAQcSAgZtZW1vcnkCAAVoZWxsbwABCgoBCABBAEENEAALCxMBAEEACw1IZWxsbywgV29ybGQh";
+const bytes = Uint8Array.from(atob(WASM), c => c.charCodeAt(0));
+
+const out = document.getElementById("out");
+let memory, calls = 0;
+
+function print(ptr, len) {
+  const text = new TextDecoder().decode(new Uint8Array(memory.buffer, ptr, len));
+  calls++;
+  out.textContent = text;
+  out.title = `hello() called ${calls}×`;
+  if (calls > 1) out.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 250 });
+}
+
+// Hex dump: offset, bytes, ASCII.
+const rows = [];
+for (let i = 0; i < bytes.length; i += 16) {
+  const chunk = [...bytes.slice(i, i + 16)];
+  const hex = chunk.map(b => b.toString(16).padStart(2, "0")).join(" ").padEnd(47);
+  const ascii = chunk.map(b => b >= 32 && b < 127 ? String.fromCharCode(b) : ".").join("");
+  rows.push(`<span>${i.toString(16).padStart(4, "0")}</span>  ${hex}  <span>${ascii.replace(/[<>&]/g, c => `&#${c.charCodeAt(0)};`)}</span>`);
+}
+document.getElementById("hex").innerHTML = rows.join("\n");
+
+WebAssembly.instantiate(bytes, { env: { print } })
+  .then(({ instance }) => {
+    memory = instance.exports.memory;
+    instance.exports.hello();
+    document.getElementById("run").onclick = () => instance.exports.hello();
+  })
+  .catch(err => { out.textContent = "WebAssembly failed: " + err.message; });
+</script>
+</body>
+</html>
